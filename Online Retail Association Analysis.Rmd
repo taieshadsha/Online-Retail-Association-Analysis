@@ -1,0 +1,227 @@
+---
+title: "Association Analysis"
+author: "Taiesha Brown"
+date: "2026-11-21"
+output: word_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+# 1. Define Objectives
+
+The objective of this analysis is to identify purchasing patterns and relationships between products in the UCI Online Retail data set. Association analysis will be used to determine which products are frequently purchased together within the same transaction. The results will help us better understand customer purchasing behavior and identify opportunities for product recommendations, cross-selling, and marketing strategies.
+
+# 2. Data Collection & Understanding 
+
+```{r}
+library(readxl)
+
+retail <- read_excel("Online Retail.xlsx")
+```
+
+```{r}
+dim(retail)
+head(retail)
+str(retail)
+```
+
+```{r}
+dim(retail)
+```
+
+The Online Retail data set contains 541,909 rows and 8 variables. The variables include InvoiceNo, StockCode, Description, Quantity, InvoiceDate, UnitPrice, CustomerID, and Country. For this analysis, InvoiceNo and Description are important because they will allow me to identify which products were purchased together in the same transaction.
+
+# 3. Data Cleaning & Preparation
+## Check for Missing Values
+
+```{r}
+colSums(is.na(retail))
+```
+## Remove Missing Product Descriptions
+
+```{r}
+retail_clean <- retail[!is.na(retail$Description), ]
+```
+
+```{r}
+dim(retail_clean)
+```
+
+## Check for Canceled Transactions
+
+```{r}
+sum(grepl("^C", retail_clean$InvoiceNo))
+```
+
+## Remove Canceled Transactions
+
+```{r}
+retail_clean <- retail_clean[!grepl("^C", retail_clean$InvoiceNo), ]
+```
+
+
+```{r}
+dim(retail_clean)
+```
+
+## Check for Invalid Quantities and Prices
+
+```{r}
+sum(retail_clean$Quantity <= 0)
+sum(retail_clean$UnitPrice <= 0)
+```
+
+## Remove Invalid Quantities and Prices
+
+```{r}
+retail_clean <- retail_clean[
+  retail_clean$Quantity > 0 & retail_clean$UnitPrice > 0,
+]
+```
+
+```{r}
+dim(retail_clean)
+```
+
+## Check for Duplicate Records
+
+```{r}
+sum(duplicated(retail_clean))
+```
+
+## Remove Duplicate Records
+
+```{r}
+retail_clean <- retail_clean[!duplicated(retail_clean), ]
+```
+
+```{r}
+dim(retail_clean)
+```
+
+## Prepare the Data for Association Analysis
+
+```{r}
+length(unique(retail_clean$InvoiceNo))
+```
+
+## Group Products by Invoice
+
+```{r}
+transactions_list <- split( retail_clean$Description, retail_clean$InvoiceNo)
+```
+
+```{r}
+head(transactions_list, 1)
+```
+
+## Understanding the Transaction Structure
+
+Invoice 536365 is showing 7 products we bought; White hanging heart t-light holder, white metal lantern, cream cupid hearts cost hanger, knitted union flag hot water bottle, red wolly hottie white heart, set 7 babushka nesting boxes and glass star frosted t-light holder.
+
+if any invoice has the same item bought more then once ill remove them so they only show once. 
+
+```{r}
+transactions_list <- lapply(transactions_list, unique)
+```
+
+## Convert the Product List into Transactions
+
+```{r}
+library(arules)
+
+transactions <- as(transactions_list, "transactions")
+```
+
+```{r}
+cat("Total Transactions:", length(transactions), "\n")
+cat("Unique Products:", ncol(transactions), "\n")
+summary(size(transactions))
+```
+
+# 4. Exploratory Data Analysis
+
+```{r}
+itemFrequencyPlot(
+  transactions,
+  topN = 10,
+  type = "absolute",
+  horiz = TRUE,
+  main = "Top 10 Products",
+  xlab = "Number of Transactions",
+  cex.names = 0.7,
+  las = 1
+)
+```
+
+The chart shows the 10 most frequently purchased products. The White Hanging Heart T-Light Holder appeared in the most transactions, followed by the Jumbo Bag Red Retrospot and Regency Cakestand 3 Tier.Because there are so many of these purchased, they might be purchased together.
+
+```{r}
+hist(
+  size(transactions),
+  main = "Distribution of Products per Transaction",
+  xlab = "Number of Products per Transaction",
+  ylab = "Number of Transactions"
+)
+```
+
+The histogram shows that most transactions contain a small number of products, while a few transactions contain significantly more. The distribution is right-skewed, with most transactions concentrated on the left side of the graph.
+
+# 5. Data Modeling & Analysis
+
+```{r}
+rules <- apriori(
+  transactions,
+  parameter = list(
+    supp = 0.01,
+    conf = 0.5,
+    minlen = 2
+  )
+)
+
+summary(rules)
+```
+
+```{r}
+rules_sorted <- sort(rules, by = "lift", decreasing = TRUE)
+
+inspect(head(rules_sorted, 10))
+```
+
+The Apriori algorithm was used to identify the relationships between products purchased within the same transaction. The analysis used a minimum support of 0.01, minimum confidence of 0.50, and minimum rule length of 2.Support, confidence, and lift were used to evaluate the strength and usefulness of the association rules. The analysis generated 825 association rules. The strongest relationships involved herb markers, including parsley, rosemary, thyme, and basil. For example, when parsley and rosemary herb markers were purchased together, thyme was also purchased approximately 94.42% of the time. This suggests that customers frequently purchase these products together.
+
+# 6. Visualization & Reporting
+
+```{r}
+library(arulesViz)
+
+plot(
+  rules,
+  method = "scatterplot",
+  measure = c("support", "confidence"),
+  shading = "lift",
+  main = "Association Rules: Support, Confidence, and Lift"
+)
+```
+
+```{r}
+plot(
+  head(rules_sorted, 10),
+  method = "graph"
+)
+```
+
+The scatterplot shows the relationship between support and confidence, with color representing lift. The graph of the top 10 rules shows strong relationships between different herb markers. These visualizations support the findings from the association analysis and help identify products that are frequently purchased together.
+
+# 7. Insights & Recommendations
+
+The association analysis identified strong purchasing relationships between herb markers products, particularly parsley, rosemary, thyme, and basil. Since these products are frequently purchased together, the retailer could consider placing them near each other or offering them as a bundle. The retailer could also recommend other herb markers when a customer purchases one of these products. This could encourage additional purchases and help improve cross-selling opportunities.
+
+# 8. References
+
+Chen, D. (2015). *Online Retail* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33
+
